@@ -3,7 +3,7 @@
 Automates release tracking ticket creation for Rancher observability work.
 
 The bot:
-- Finds latest milestones for `v2.11` to `v2.15` in `rancher/rancher`
+- Finds latest milestones for `v2.12` to `v2.16` in `rancher/rancher`
 - Pulls project issues from GitHub project filter: `project:rancher/<number>`
 - Builds release tables for chart versions from `rancher/charts`
 - Splits chart versions into:
@@ -50,11 +50,11 @@ GH_TOKEN=ghp_xxx
 ACTOR=your-github-username
 PROJECT_NUMBER=githubprojectnumber
 DRY_RUN=true
+MILESTONE_V216=auto
 MILESTONE_V215=v2.15.2
 MILESTONE_V214=v2.14.6
 MILESTONE_V213=v2.13.10
 MILESTONE_V212=v2.12.14
-MILESTONE_V211=v2.11.18
 ```
 
 You can also set any milestone value to `auto` in `.env` to let the bot pick
@@ -79,11 +79,11 @@ python3 bot.py \
   --env-file .env \
   --project-number 101 \
   --dry-run true \
+  --milestone-v216 auto \
   --milestone-v215 v2.15.2 \
   --milestone-v214 v2.14.6 \
   --milestone-v213 v2.13.10 \
-  --milestone-v212 v2.12.14 \
-  --milestone-v211 v2.11.18
+  --milestone-v212 v2.12.14
 ```
 
 ## GitHub Actions Usage
@@ -95,18 +95,18 @@ Trigger:
 - Inputs:
   - `project_number` (required)
   - `dry_run` (default: `true`)
+  - `milestone_v216` (text, default: `auto`)
   - `milestone_v215` (text, default: `auto`)
   - `milestone_v214` (text, default: `auto`)
   - `milestone_v213` (text, default: `auto`)
   - `milestone_v212` (text, default: `auto`)
-  - `milestone_v211` (text, default: `auto`)
 
 `auto` means the bot will resolve the latest milestone in that series at run
 time. If you pick a specific value, that exact milestone is used.
 
 Accepted values in the text box:
 - `auto`
-- A full milestone string like `v2.15.3`, `v2.14.7`, `v2.13.11`, `v2.12.18`, or `v2.11.18`
+- A full milestone string like `v2.16.0`, `v2.15.3`, `v2.14.7`, `v2.13.11`, or `v2.12.18`
 
 The workflow uses secret:
 - `RANCHER_BOT_TOKEN` (mapped to `GH_TOKEN`)
@@ -137,7 +137,7 @@ Add this in repository settings:
 - Total
 
 ### Milestone Issues
-- Issue lists by milestone with state markers
+- Open issues only, grouped by milestone; closed issues remain included in summary totals
 
 ### Chart Versions (per release)
 Columns:

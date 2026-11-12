@@ -16,11 +16,11 @@ TOKEN   = os.environ.get("GH_TOKEN", "")
 ACTOR   = os.environ.get("ACTOR", "")
 PROJECT = int(os.environ.get("PROJECT_NUMBER", "101"))
 DRY_RUN = os.environ.get("DRY_RUN", "true").lower() == "true"
-MILESTONE_V211 = os.environ.get("MILESTONE_V211", "").strip()
 MILESTONE_V212 = os.environ.get("MILESTONE_V212", "").strip()
 MILESTONE_V213 = os.environ.get("MILESTONE_V213", "").strip()
 MILESTONE_V214 = os.environ.get("MILESTONE_V214", "").strip()
 MILESTONE_V215 = os.environ.get("MILESTONE_V215", "").strip()
+MILESTONE_V216 = os.environ.get("MILESTONE_V216", "").strip()
 
 API = "https://api.github.com"
 
@@ -33,8 +33,8 @@ CHARTS_REPO  = "charts"             # chart versions live here
 SCC_REPO     = "scc-operator"       # SCC tags live here
 SHELL_REPO   = "shell"              # rancher-shell tags live here
 
-VERSIONS = ["v2.11", "v2.12", "v2.13", "v2.14", "v2.15"]
-SCC_VERSIONS = ["v2.13", "v2.14", "v2.15"]
+VERSIONS = ["v2.12", "v2.13", "v2.14", "v2.15", "v2.16"]
+SCC_VERSIONS = ["v2.13", "v2.14", "v2.15", "v2.16"]
 
 CHARTS = [
     "rancher-monitoring",
@@ -79,18 +79,18 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--actor", help="GitHub actor/user override")
     parser.add_argument("--project-number", help="Project number override")
     parser.add_argument("--dry-run", help="Dry run mode (true/false)")
-    parser.add_argument("--milestone-v211", help="Milestone title for v2.11")
     parser.add_argument("--milestone-v212", help="Milestone title for v2.12")
     parser.add_argument("--milestone-v213", help="Milestone title for v2.13")
     parser.add_argument("--milestone-v214", help="Milestone title for v2.14")
     parser.add_argument("--milestone-v215", help="Milestone title for v2.15")
+    parser.add_argument("--milestone-v216", help="Milestone title for v2.16")
     return parser.parse_args()
 
 
 def configure_runtime(args: argparse.Namespace) -> None:
     """Resolve runtime configuration from CLI and environment."""
     global TOKEN, ACTOR, PROJECT, DRY_RUN
-    global MILESTONE_V211, MILESTONE_V212, MILESTONE_V213, MILESTONE_V214, MILESTONE_V215
+    global MILESTONE_V212, MILESTONE_V213, MILESTONE_V214, MILESTONE_V215, MILESTONE_V216
     global HEADERS
 
     if args.env_file:
@@ -120,11 +120,11 @@ def configure_runtime(args: argparse.Namespace) -> None:
         cleaned = (value or "").strip()
         return "" if cleaned.lower() == "auto" else cleaned
 
-    MILESTONE_V211 = _normalize_milestone(args.milestone_v211 or os.environ.get("MILESTONE_V211", ""))
     MILESTONE_V212 = _normalize_milestone(args.milestone_v212 or os.environ.get("MILESTONE_V212", ""))
     MILESTONE_V213 = _normalize_milestone(args.milestone_v213 or os.environ.get("MILESTONE_V213", ""))
     MILESTONE_V214 = _normalize_milestone(args.milestone_v214 or os.environ.get("MILESTONE_V214", ""))
     MILESTONE_V215 = _normalize_milestone(args.milestone_v215 or os.environ.get("MILESTONE_V215", ""))
+    MILESTONE_V216 = _normalize_milestone(args.milestone_v216 or os.environ.get("MILESTONE_V216", ""))
 
     HEADERS = {
         "Authorization":        f"Bearer {TOKEN}",
@@ -500,7 +500,7 @@ def _fetch_repo_versions_for_rows(repo: str, row_versions: list[str], no_new_rc_
 
 def fetch_scc_versions() -> dict[str, dict[str, str]]:
     """
-    Return SCC latest stable and latest rc tags for v2.13..v2.15.
+    Return SCC latest stable and latest rc tags for v2.13..v2.16.
     Output: {"v2.13": {"stable": "...", "rc": "..."}, ...}
     """
     return _fetch_repo_versions_for_rows(
@@ -512,7 +512,7 @@ def fetch_scc_versions() -> dict[str, dict[str, str]]:
 
 def fetch_shell_versions() -> dict[str, dict[str, str]]:
     """
-    Return rancher-shell latest stable and latest rc tags for v2.11..v2.15 rows.
+    Return rancher-shell latest stable and latest rc tags for v2.12..v2.16 rows.
     Output: {"v2.13": {"stable": "...", "rc": "..."}, ...}
     """
     return _fetch_repo_versions_for_rows(
@@ -572,7 +572,7 @@ def build_validation(milestones, board_issues, chart_versions) -> tuple[list[str
 # ── Step 6 – Build issue body ─────────────────────────────────────────────────
 
 def build_body(milestones, board_issues, chart_versions, scc_versions, shell_versions,
-               val_lines: list[str], val_ok: bool) -> str:
+               val_lines: list[str], val_ok: bool, include_validation: bool = True) -> str:
     """
     board_issues = {series: [issue, ...]} — all issues (open + closed) on the
     project board for that milestone.
@@ -586,14 +586,15 @@ def build_body(milestones, board_issues, chart_versions, scc_versions, shell_ver
         "",
     ]
 
-    # Validation section (same structure as report.html)
-    lines += ["## Validation", ""]
-    for line in val_lines:
-        text = line.strip()
-        if not text or text.startswith("RESULT"):
-            continue
-        lines.append(f"- {text}")
-    lines += ["", f"**RESULT: {'PASS' if val_ok else 'FAIL'}**", ""]
+    if include_validation:
+        # Validation section (same structure as report.html)
+        lines += ["## Validation", ""]
+        for line in val_lines:
+            text = line.strip()
+            if not text or text.startswith("RESULT"):
+                continue
+            lines.append(f"- {text}")
+        lines += ["", f"**RESULT: {'PASS' if val_ok else 'FAIL'}**", ""]
 
     # Summary table
     lines += [
@@ -620,17 +621,14 @@ def build_body(milestones, board_issues, chart_versions, scc_versions, shell_ver
         ms = milestones.get(v)
         if not ms:
             continue
-        issues = board_issues.get(v, [])
-        n_open = sum(1 for i in issues if i.get("state") == "open")
-        n_closed = sum(1 for i in issues if i.get("state") == "closed")
-        lines += [f"### {ms['title']} ({n_open} open, {n_closed} closed)", ""]
+        issues = [issue for issue in board_issues.get(v, []) if issue.get("state") == "open"]
+        lines += [f"### {ms['title']} ({len(issues)} open)", ""]
         if not issues:
-            lines.append("_No issues found on the board for this milestone._")
+            lines.append("_No open issues found on the board for this milestone._")
         else:
             for issue in issues:
-                state = issue.get("state", "open")
                 lines.append(
-                    f"- **{state}** [#{issue['number']}]({issue['html_url']})"
+                    f"- **open** [#{issue['number']}]({issue['html_url']})"
                     f" - {issue['title']}"
                 )
         lines.append("")
@@ -746,24 +744,18 @@ def write_html(milestones, board_issues, chart_versions, scc_versions, shell_ver
         ms     = milestones.get(v)
         if not ms:
             continue
-        issues = board_issues.get(v, [])
-        n_open   = sum(1 for i in issues if i.get("state") == "open")
-        n_closed = sum(1 for i in issues if i.get("state") == "closed")
+        issues = [issue for issue in board_issues.get(v, []) if issue.get("state") == "open"]
         if not issues:
-            body = "<p class='none'>No issues found on the board for this milestone.</p>"
+            body = "<p class='none'>No open issues found on the board for this milestone.</p>"
         else:
             items = ""
             for i in issues:
-                state     = i.get("state", "open")
-                state_cls = "state-open" if state == "open" else "state-closed"
-                state_lbl = "open" if state == "open" else "closed"
                 items += (
                     "<li>"
-                    "<span class='{cls}'>{lbl}</span> "
+                    "<span class='state-open'>open</span> "
                     "<a href='{url}' target='_blank'>#{num}</a> &mdash; {title}"
                     "</li>"
                 ).format(
-                    cls=state_cls, lbl=state_lbl,
                     url=i["html_url"], num=i["number"], title=i["title"]
                 )
             body = f"<ul>{items}</ul>"
@@ -771,8 +763,7 @@ def write_html(milestones, board_issues, chart_versions, scc_versions, shell_ver
             f"<section>"
             f"<h3>{ms['title']} "
             f"<span class='count'>"
-            f"<span class='state-open'>{n_open} open</span>&nbsp;"
-            f"<span class='state-closed'>{n_closed} closed</span>"
+            f"<span class='state-open'>{len(issues)} open</span>"
             f"</span></h3>{body}</section>"
         )
 
@@ -935,11 +926,11 @@ def write_markdown(body: str, val_lines: list[str], val_ok: bool,
         f"- Project: #{PROJECT}",
         f"- Dry run: {'true' if DRY_RUN else 'false'}",
         "- Selected milestones:",
-        f"  - v2.11: {MILESTONE_V211 or '(auto)'}",
         f"  - v2.12: {MILESTONE_V212 or '(auto)'}",
         f"  - v2.13: {MILESTONE_V213 or '(auto)'}",
         f"  - v2.14: {MILESTONE_V214 or '(auto)'}",
         f"  - v2.15: {MILESTONE_V215 or '(auto)'}",
+        f"  - v2.16: {MILESTONE_V216 or '(auto)'}",
         "",
         "## Ticket Body",
         "",
@@ -965,11 +956,11 @@ def main():
 
     print("Fetching milestones …")
     selected_milestones = {
-        "v2.11": MILESTONE_V211,
         "v2.12": MILESTONE_V212,
         "v2.13": MILESTONE_V213,
         "v2.14": MILESTONE_V214,
         "v2.15": MILESTONE_V215,
+        "v2.16": MILESTONE_V216,
     }
     milestones = find_latest_milestones(selected_milestones)
 
@@ -999,7 +990,8 @@ def main():
 
     val_lines, val_ok = build_validation(milestones, board_issues, chart_versions)
     body              = build_body(milestones, board_issues, chart_versions, scc_versions, shell_versions,
-                                   val_lines, val_ok)
+                                   val_lines, val_ok, include_validation=DRY_RUN)
+    ticket_title = f"ORBS Rancher Release Tracking {datetime.datetime.now():%B %Y}"
 
     # ---------------------------------------------------------
     # Dry run / Create issue
@@ -1017,6 +1009,9 @@ def main():
 
     print("\nProject:")
     print(f"  #{PROJECT}")
+
+    print("\nTicket title:")
+    print(f"  {ticket_title}")
 
     print("\nVALIDATION")
     print("─" * 50)
@@ -1037,7 +1032,7 @@ def main():
             f"{API}/repos/{OWNER}/{REPO}/issues",
             headers=HEADERS,
             json={
-                "title": "Rancher Release Tracking",
+                "title": ticket_title,
                 "body":  body,
             },
         )
