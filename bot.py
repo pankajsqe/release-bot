@@ -27,7 +27,7 @@ API = "https://api.github.com"
 HEADERS = {}
 
 OWNER        = "rancher"
-REPO         = "observability-e2e"   # issue is always created here
+ISSUE_REPOSITORY = "rancher/observability-e2e"
 RANCHER_REPO = "rancher"             # milestones live here
 CHARTS_REPO  = "charts"             # chart versions live here
 SCC_REPO     = "scc-operator"       # SCC tags live here
@@ -78,6 +78,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--gh-token", help="GitHub token override")
     parser.add_argument("--actor", help="GitHub actor/user override")
     parser.add_argument("--project-number", help="Project number override")
+    parser.add_argument("--issue-repository", help="Issue destination in owner/repository form")
     parser.add_argument("--dry-run", help="Dry run mode (true/false)")
     parser.add_argument("--milestone-v212", help="Milestone title for v2.12")
     parser.add_argument("--milestone-v213", help="Milestone title for v2.13")
@@ -89,7 +90,7 @@ def _parse_args() -> argparse.Namespace:
 
 def configure_runtime(args: argparse.Namespace) -> None:
     """Resolve runtime configuration from CLI and environment."""
-    global TOKEN, ACTOR, PROJECT, DRY_RUN
+    global TOKEN, ACTOR, PROJECT, DRY_RUN, ISSUE_REPOSITORY
     global MILESTONE_V212, MILESTONE_V213, MILESTONE_V214, MILESTONE_V215, MILESTONE_V216
     global HEADERS
 
@@ -100,11 +101,17 @@ def configure_runtime(args: argparse.Namespace) -> None:
     actor = (args.actor or os.environ.get("ACTOR", "")).strip()
     project_raw = (args.project_number or os.environ.get("PROJECT_NUMBER", "101")).strip()
     dry_raw = args.dry_run if args.dry_run is not None else os.environ.get("DRY_RUN", "true")
+    issue_repository = (args.issue_repository or os.environ.get(
+        "ISSUE_REPOSITORY", "rancher/observability-e2e"
+    )).strip()
 
     if not token:
         raise ValueError("Missing GH_TOKEN. Set it in env/.env or pass --gh-token.")
     if not actor:
         raise ValueError("Missing ACTOR. Set it in env/.env or pass --actor.")
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", issue_repository)
+            or any(part in (".", "..") for part in issue_repository.split("/"))):
+        raise ValueError("Invalid ISSUE_REPOSITORY: expected owner/repository.")
 
     try:
         project = int(project_raw)
@@ -115,6 +122,7 @@ def configure_runtime(args: argparse.Namespace) -> None:
     ACTOR = actor
     PROJECT = project
     DRY_RUN = _to_bool(dry_raw)
+    ISSUE_REPOSITORY = issue_repository
 
     def _normalize_milestone(value: str | None) -> str:
         cleaned = (value or "").strip()
@@ -534,7 +542,6 @@ def build_validation(milestones, board_issues, chart_versions) -> tuple[list[str
         if not ok:
             passed = False
 
-    row(f"Repository exists ({OWNER}/{REPO})", True)
     row(f"Project #{OWNER}/{PROJECT} reachable via search", True)
 
     for v in VERSIONS:
@@ -921,7 +928,7 @@ def write_markdown(body: str, val_lines: list[str], val_ok: bool,
     now   = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     lines = [f"<!-- generated {now} -->", "", "## Ticket Preview", ""]
     lines += [
-        f"- Repository: {OWNER}/{REPO}",
+        f"- Repository: {ISSUE_REPOSITORY}",
         f"- Triggered by: @{ACTOR}",
         f"- Project: #{PROJECT}",
         f"- Dry run: {'true' if DRY_RUN else 'false'}",
@@ -1002,7 +1009,7 @@ def main():
     print("=" * 80)
 
     print("\nRepository:")
-    print(f"  {OWNER}/{REPO}")
+    print(f"  {ISSUE_REPOSITORY}")
 
     print("\nTriggered by:")
     print(f"  @{ACTOR}")
@@ -1025,28 +1032,37 @@ def main():
 
     issue_url: str | None = None
 
+    html_path = write_html(milestones, board_issues, chart_versions, scc_versions, shell_versions,
+                           val_lines, val_ok, issue_url)
+    md_path = write_markdown(body, val_lines, val_ok, issue_url)
+    print(f"\nReports written:")
+    print(f"  {html_path.resolve()}")
+    print(f"  {md_path.resolve()}")
+
     if DRY_RUN:
         print("\nDRY RUN: No GitHub issue was created.")
     else:
         issue = _http_post(
-            f"{API}/repos/{OWNER}/{REPO}/issues",
+            f"{API}/repos/{ISSUE_REPOSITORY}/issues",
             headers=HEADERS,
             json={
                 "title": ticket_title,
                 "body":  body,
             },
         )
+        if issue.status_code == 404:
+            print(
+                f"GitHub could not access {ISSUE_REPOSITORY}. Verify the issue repository "
+                "and ensure GH_TOKEN has access and permission to create issues.",
+                file=sys.stderr,
+            )
         issue.raise_for_status()
         issue_url = issue.json()["html_url"]
         print("\nCreated:", issue_url)
 
-    # ── Write local reports ───────────────────────────────────────────────────
-    html_path = write_html(milestones, board_issues, chart_versions, scc_versions, shell_versions,
-                           val_lines, val_ok, issue_url)
-    md_path   = write_markdown(body, val_lines, val_ok, issue_url)
-    print(f"\nReports written:")
-    print(f"  {html_path.resolve()}")
-    print(f"  {md_path.resolve()}")
+        write_html(milestones, board_issues, chart_versions, scc_versions, shell_versions,
+                   val_lines, val_ok, issue_url)
+        write_markdown(body, val_lines, val_ok, issue_url)
 
     if DRY_RUN and not val_ok:
         sys.exit(1)

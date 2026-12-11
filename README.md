@@ -12,7 +12,7 @@ The bot:
 - Generates:
   - `report.md`
   - `report.html`
-- Creates one issue in `rancher/observability-e2e` when dry-run is disabled
+- Creates one issue in the configured repository (default `rancher/observability-e2e`) when dry-run is disabled
 
 ## Repository Structure
 
@@ -27,6 +27,8 @@ The bot:
 - A GitHub token with:
   - `repo`
   - `read:org`
+  - Access to the issue repository and permission to create issues there for live runs
+    (fine-grained tokens need Issues: read and write, plus any required organization SSO authorization)
 
 ## Local Setup
 
@@ -49,6 +51,7 @@ pip install -r requirements.txt
 GH_TOKEN=ghp_xxx
 ACTOR=your-github-username
 PROJECT_NUMBER=githubprojectnumber
+ISSUE_REPOSITORY=rancher/observability-e2e
 DRY_RUN=true
 MILESTONE_V216=auto
 MILESTONE_V215=v2.15.2
@@ -78,6 +81,7 @@ python3 bot.py --env-file .env
 python3 bot.py \
   --env-file .env \
   --project-number 101 \
+  --issue-repository rancher/observability-e2e \
   --dry-run true \
   --milestone-v216 auto \
   --milestone-v215 v2.15.2 \
@@ -94,6 +98,7 @@ Trigger:
 - `workflow_dispatch`
 - Inputs:
   - `project_number` (required)
+  - `issue_repository` (default: `rancher/observability-e2e`)
   - `dry_run` (default: `true`)
   - `milestone_v216` (text, default: `auto`)
   - `milestone_v215` (text, default: `auto`)
@@ -126,7 +131,10 @@ Add this in repository settings:
   - Full output printed in logs
 
 - `dry_run=false`
-  - Creates issue in `your given project repo`
+  - Creates an issue in `issue_repository`
+
+Reports are written before issue creation, so they remain available if posting fails.
+Successful live runs update the reports with the issue link.
 
 ## Output Format
 
@@ -151,6 +159,11 @@ Notes:
 - Checkbox entries are rendered in the `Done` table column for each row.
 
 ## Troubleshooting
+
+### `404 Not Found` when creating an issue
+Verify the `issue_repository` owner and name. GitHub may also return 404 when
+`RANCHER_BOT_TOKEN` cannot access the repository; grant it access and issue-write
+permission, and authorize it for the organization if required.
 
 ### `422 Unprocessable Entity` on search/issues
 Usually token scope/visibility issue.

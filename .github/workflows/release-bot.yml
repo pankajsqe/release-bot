@@ -9,6 +9,12 @@ on:
         type: string
         default: "101"
 
+      issue_repository:
+        description: "Repository where the issue will be created (owner/repository)"
+        required: true
+        type: string
+        default: "rancher/observability-e2e"
+
       dry_run:
         description: "Dry run - do not create GitHub issue"
         required: true
@@ -65,6 +71,7 @@ jobs:
           GH_TOKEN: ${{ secrets.RANCHER_BOT_TOKEN }}
           ACTOR: ${{ github.actor }}
           PROJECT_NUMBER: ${{ inputs.project_number }}
+          ISSUE_REPOSITORY: ${{ inputs.issue_repository }}
           DRY_RUN: ${{ inputs.dry_run }}
           MILESTONE_V216: ${{ inputs.milestone_v216 }}
           MILESTONE_V215: ${{ inputs.milestone_v215 }}
